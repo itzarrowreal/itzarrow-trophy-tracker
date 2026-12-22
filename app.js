@@ -745,8 +745,16 @@ function openTrophyForm(gameIndex) {
 // ADD GAME BUTTON
 // ========================================
 
-document.getElementById('addGame')?.addEventListener('click', () => {
-  openGameForm();
+window.addEventListener('DOMContentLoaded', () => {
+  const addGameButton = document.getElementById('addGame');
+
+  if (addGameButton) {
+    addGameButton.addEventListener('click', () => {
+      openGameForm();
+    });
+  }
+
+  renderGames();
 });
 
 // ========================================
