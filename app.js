@@ -1,3 +1,4 @@
+
 const pages = [...document.querySelectorAll('.page')];
 
 function showPage(name) {
@@ -33,23 +34,62 @@ function saveGames(games) {
 
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, c => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;',
-    '"': '&quot;', "'": '&#39;'
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
   }[c]));
 }
 
+const tiers = ['platinum', 'gold', 'silver', 'bronze'];
+
+function getCounts(game) {
+  const counts = {
+    platinum: 0,
+    gold: 0,
+    silver: 0,
+    bronze: 0
+  };
+
+  game.trophies.forEach(t => {
+    if (t.earned && counts[t.tier] !== undefined) {
+      counts[t.tier]++;
+    }
+  });
+
+  return counts;
+}
+
 function calculateProgress(game) {
-  const earned = Number(game.platinum || 0) +
+  if (game.trophies.length) {
+    const earned = game.trophies.filter(t => t.earned).length;
+    return Math.round(earned / game.trophies.length * 100);
+  }
+
+  const earned =
+    Number(game.platinum || 0) +
     Number(game.gold || 0) +
     Number(game.silver || 0) +
     Number(game.bronze || 0);
 
-  const total = Number(game.totalPlatinum || 0) +
+  const total =
+    Number(game.totalPlatinum || 0) +
     Number(game.totalGold || 0) +
     Number(game.totalSilver || 0) +
     Number(game.totalBronze || 0);
 
   return total ? Math.min(100, Math.round(earned / total * 100)) : 0;
+}
+
+function syncCounts(game) {
+  const counts = getCounts(game);
+
+  tiers.forEach(tier => {
+    game[tier] = counts[tier];
+    game['total' + tier[0].toUpperCase() + tier.slice(1)] =
+      game.trophies.filter(t => t.tier === tier).length;
+  });
 }
 
 function renderGames() {
@@ -74,13 +114,14 @@ function renderGames() {
               ? `<img src="${escapeHtml(game.artwork)}" alt="">`
               : '🎮'}
           </div>
+
           <div class="library-game-info">
             <strong>${escapeHtml(game.name)}</strong>
             <small>${escapeHtml(game.platform)}</small>
             <span>${progress}% Complete</span>
           </div>
-          <button class="game-menu" data-edit="${index}"
-            aria-label="Edit game">✎</button>
+
+          <button class="game-menu" data-edit="${index}">✎</button>
         </div>
 
         <div class="game-progress">
@@ -94,6 +135,10 @@ function renderGames() {
           <span>🥉 ${Number(game.bronze || 0)}</span>
         </div>
 
+        <button class="add-button" data-open-game="${index}">
+          View Trophies (${game.trophies.length})
+        </button>
+
         <button class="delete-game" data-delete="${index}">
           Remove game
         </button>
@@ -102,8 +147,37 @@ function renderGames() {
   }).join('');
 }
 
+function closeModal() {
+  document.querySelectorAll('.game-modal').forEach(m => m.remove());
+}
+
+function createModal(content) {
+  closeModal();
+
+  const modal = document.createElement('div');
+  modal.className = 'game-modal';
+  modal.style.cssText = `
+    position:fixed;inset:0;z-index:9999;
+    background:rgba(0,0,0,.85);
+    display:flex;align-items:center;justify-content:center;
+    padding:15px;overflow-y:auto;
+  `;
+
+  modal.innerHTML = content;
+  document.body.appendChild(modal);
+
+  modal.addEventListener('click', event => {
+    if (event.target === modal) closeModal();
+  });
+
+  modal.querySelector('.close-form')?.addEventListener('click', closeModal);
+
+  return modal;
+}
+
 function openGameForm(index = null) {
   const games = getGames();
+
   const game = index === null ? {
     name: '',
     platform: 'PS5',
@@ -115,14 +189,12 @@ function openGameForm(index = null) {
     totalPlatinum: 1,
     totalGold: 10,
     totalSilver: 20,
-    totalBronze: 30
+    totalBronze: 30,
+    trophies: []
   } : games[index];
 
-  const modal = document.createElement('div');
-  modal.className = 'game-modal';
-
-  modal.innerHTML = `
-    <form class="game-form panel">
+  const modal = createModal(`
+    <form class="game-form panel" style="width:100%;max-width:500px;max-height:90vh;overflow-y:auto;padding:20px">
       <div class="section-heading">
         <h2>${index === null ? 'Add New Game' : 'Edit Game'}</h2>
         <button type="button" class="close-form">✕</button>
@@ -148,53 +220,54 @@ function openGameForm(index = null) {
       <h3>Trophy Progress</h3>
 
       <div class="trophy-form-grid">
-        ${['platinum','gold','silver','bronze'].map(type => `
-          <div>
-            <label>${type[0].toUpperCase() + type.slice(1)} earned</label>
-            <input type="number" name="${type}" min="0"
-              value="${Number(game[type] || 0)}">
-          </div>
-          <div>
-            <label>${type[0].toUpperCase() + type.slice(1)} total</label>
-            <input type="number" name="total${type[0].toUpperCase() + type.slice(1)}"
-              min="0" value="${Number(game['total' + type[0].toUpperCase() + type.slice(1)] || 0)}">
-          </div>
-        `).join('')}
+        ${tiers.map(type => {
+          const capital = type[0].toUpperCase() + type.slice(1);
+          return `
+            <div>
+              <label>${capital} earned</label>
+              <input type="number" name="${type}" min="0"
+                value="${Number(game[type] || 0)}">
+            </div>
+            <div>
+              <label>${capital} total</label>
+              <input type="number" name="total${capital}" min="0"
+                value="${Number(game['total' + capital] || 0)}">
+            </div>
+          `;
+        }).join('')}
       </div>
 
       <button type="submit" class="add-button save-game">
         Save Game
       </button>
     </form>
-  `;
-
-  document.body.appendChild(modal);
-
-  modal.querySelector('.close-form').onclick = () => modal.remove();
-
-  modal.addEventListener('click', event => {
-    if (event.target === modal) modal.remove();
-  });
+  `);
 
   modal.querySelector('form').onsubmit = event => {
     event.preventDefault();
 
     const data = new FormData(event.target);
+
     const updated = {
+      ...game,
+      id: game.id || `game-${Date.now()}`,
       name: data.get('name').trim(),
       platform: data.get('platform'),
       artwork: data.get('artwork').trim(),
-      platinum: Number(data.get('platinum')),
-      gold: Number(data.get('gold')),
-      silver: Number(data.get('silver')),
-      bronze: Number(data.get('bronze')),
-      totalPlatinum: Number(data.get('totalPlatinum')),
-      totalGold: Number(data.get('totalGold')),
-      totalSilver: Number(data.get('totalSilver')),
-      totalBronze: Number(data.get('totalBronze'))
+      trophies: game.trophies || []
     };
 
     if (!updated.name) return;
+
+    if (!updated.trophies.length) {
+      tiers.forEach(type => {
+        const capital = type[0].toUpperCase() + type.slice(1);
+        updated[type] = Number(data.get(type));
+        updated['total' + capital] = Number(data.get('total' + capital));
+      });
+    } else {
+      syncCounts(updated);
+    }
 
     if (index === null) {
       games.push(updated);
@@ -203,8 +276,164 @@ function openGameForm(index = null) {
     }
 
     saveGames(games);
+    closeModal();
     renderGames();
-    modal.remove();
+  };
+}
+
+function openTrophyList(index) {
+  const games = getGames();
+  const game = games[index];
+
+  if (!game) return;
+
+  const progress = calculateProgress(game);
+
+  const trophyRows = game.trophies.length
+    ? game.trophies.map((t, trophyIndex) => `
+      <div class="panel" style="padding:12px;margin:10px 0">
+        <div style="display:flex;align-items:center;gap:10px">
+          <div style="font-size:25px">
+            ${t.tier === 'platinum' ? '✥' :
+              t.tier === 'gold' ? '🥇' :
+              t.tier === 'silver' ? '🥈' : '🥉'}
+          </div>
+
+          <div style="flex:1;min-width:0">
+            <strong>${escapeHtml(t.name)}</strong>
+            <div><small>${escapeHtml(t.tier.toUpperCase())}</small></div>
+            <small>${escapeHtml(t.description || '')}</small>
+          </div>
+
+          <button type="button" data-toggle="${trophyIndex}">
+            ${t.earned ? '✓' : '○'}
+          </button>
+
+          <button type="button" data-remove-trophy="${trophyIndex}">
+            ✕
+          </button>
+        </div>
+      </div>
+    `).join('')
+    : '<p>No trophies added yet. Add your first trophy below.</p>';
+
+  const modal = createModal(`
+    <div class="panel" style="width:100%;max-width:550px;max-height:90vh;overflow-y:auto;padding:20px">
+      <div class="section-heading">
+        <div>
+          <h2>${escapeHtml(game.name)}</h2>
+          <small>${escapeHtml(game.platform)}</small>
+        </div>
+        <button type="button" class="close-form">✕</button>
+      </div>
+
+      <h3>Trophy Progress</h3>
+      <h2>${progress}% Complete</h2>
+
+      <div class="game-progress">
+        <div style="width:${progress}%"></div>
+      </div>
+
+      <div class="library-trophies">
+        <span>✥ ${getCounts(game).platinum}</span>
+        <span>🥇 ${getCounts(game).gold}</span>
+        <span>🥈 ${getCounts(game).silver}</span>
+        <span>🥉 ${getCounts(game).bronze}</span>
+      </div>
+
+      <h3>Your Trophy List</h3>
+
+      <div>${trophyRows}</div>
+
+      <button class="add-button" type="button" id="newTrophy">
+        + Add Trophy
+      </button>
+    </div>
+  `);
+
+  modal.querySelectorAll('[data-toggle]').forEach(button => {
+    button.onclick = () => {
+      const trophy = game.trophies[Number(button.dataset.toggle)];
+      trophy.earned = !trophy.earned;
+      syncCounts(game);
+      saveGames(games);
+      openTrophyList(index);
+      renderGames();
+    };
+  });
+
+  modal.querySelectorAll('[data-remove-trophy]').forEach(button => {
+    button.onclick = () => {
+      if (!confirm('Remove this trophy?')) return;
+
+      game.trophies.splice(Number(button.dataset.removeTrophy), 1);
+      syncCounts(game);
+      saveGames(games);
+      openTrophyList(index);
+      renderGames();
+    };
+  });
+
+  modal.querySelector('#newTrophy').onclick = () => openTrophyForm(index);
+}
+
+function openTrophyForm(gameIndex) {
+  const modal = createModal(`
+    <form class="game-form panel" style="width:100%;max-width:450px;padding:20px">
+      <div class="section-heading">
+        <h2>Add Trophy</h2>
+        <button type="button" class="close-form">✕</button>
+      </div>
+
+      <label>Trophy Name</label>
+      <input name="name" required maxlength="100"
+        placeholder="Enter trophy name">
+
+      <label>Description</label>
+      <textarea name="description" rows="3"
+        placeholder="Enter trophy description"></textarea>
+
+      <label>Trophy Tier</label>
+      <select name="tier">
+        <option value="platinum">Platinum</option>
+        <option value="gold">Gold</option>
+        <option value="silver">Silver</option>
+        <option value="bronze" selected>Bronze</option>
+      </select>
+
+      <label style="display:flex;align-items:center;gap:10px;margin:15px 0">
+        <input type="checkbox" name="earned">
+        Already earned
+      </label>
+
+      <button type="submit" class="add-button">
+        Save Trophy
+      </button>
+    </form>
+  `);
+
+  modal.querySelector('form').onsubmit = event => {
+    event.preventDefault();
+
+    const games = getGames();
+    const game = games[gameIndex];
+
+    if (!game) return;
+
+    const data = new FormData(event.target);
+
+    game.trophies.push({
+      id: `trophy-${Date.now()}`,
+      name: data.get('name').trim(),
+      description: data.get('description').trim(),
+      tier: data.get('tier'),
+      earned: data.has('earned')
+    });
+
+    syncCounts(game);
+    saveGames(games);
+    openTrophyList(gameIndex);
+    renderGames();
   };
 }
 
@@ -215,8 +444,11 @@ document.getElementById('addGame')?.addEventListener('click', () =>
 document.getElementById('gameList')?.addEventListener('click', event => {
   const edit = event.target.closest('[data-edit]');
   const remove = event.target.closest('[data-delete]');
+  const open = event.target.closest('[data-open-game]');
 
   if (edit) openGameForm(Number(edit.dataset.edit));
+
+  if (open) openTrophyList(Number(open.dataset.openGame));
 
   if (remove) {
     if (!confirm('Remove this game from your library?')) return;
@@ -233,3 +465,5 @@ renderGames();
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./service-worker.js').catch(() => {});
+  });
+}
