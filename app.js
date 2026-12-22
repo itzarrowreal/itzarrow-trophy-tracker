@@ -2,10 +2,14 @@
 const pages = [...document.querySelectorAll('.page')];
 
 function showPage(name) {
-  pages.forEach(p => p.classList.toggle('active', p.id === `page-${name}`));
+  pages.forEach(p =>
+    p.classList.toggle('active', p.id === `page-${name}`)
+  );
+
   document.querySelectorAll('[data-page]').forEach(b =>
     b.classList.toggle('selected', b.dataset.page === name)
   );
+
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -18,6 +22,7 @@ const STORAGE_KEY = 'itht-games';
 function getGames() {
   try {
     const games = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+
     return games.map((g, i) => ({
       ...g,
       id: g.id || `game-${i}-${Date.now()}`,
@@ -79,7 +84,9 @@ function calculateProgress(game) {
     Number(game.totalSilver || 0) +
     Number(game.totalBronze || 0);
 
-  return total ? Math.min(100, Math.round(earned / total * 100)) : 0;
+  return total
+    ? Math.min(100, Math.round(earned / total * 100))
+    : 0;
 }
 
 function syncCounts(game) {
@@ -87,6 +94,7 @@ function syncCounts(game) {
 
   tiers.forEach(tier => {
     game[tier] = counts[tier];
+
     game['total' + tier[0].toUpperCase() + tier.slice(1)] =
       game.trophies.filter(t => t.tier === tier).length;
   });
@@ -94,6 +102,7 @@ function syncCounts(game) {
 
 function renderGames() {
   const list = document.getElementById('gameList');
+
   if (!list) return;
 
   const games = getGames();
@@ -108,7 +117,9 @@ function renderGames() {
 
     return `
       <article class="panel library-game">
+
         <div class="library-game-top">
+
           <div class="library-cover">
             ${game.artwork
               ? `<img src="${escapeHtml(game.artwork)}" alt="">`
@@ -122,6 +133,7 @@ function renderGames() {
           </div>
 
           <button class="game-menu" data-edit="${index}">✎</button>
+
         </div>
 
         <div class="game-progress">
@@ -142,6 +154,7 @@ function renderGames() {
         <button class="delete-game" data-delete="${index}">
           Remove game
         </button>
+
       </article>
     `;
   }).join('');
@@ -155,29 +168,47 @@ function createModal(content) {
   closeModal();
 
   const modal = document.createElement('div');
+
   modal.className = 'game-modal';
+
   modal.style.cssText = `
-    position:fixed;inset:0;z-index:9999;
+    position:fixed;
+    inset:0;
+    z-index:9999;
     background:rgba(0,0,0,.85);
-    display:flex;align-items:center;justify-content:center;
-    padding:15px;overflow-y:auto;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding:15px;
+    overflow-y:auto;
   `;
 
   modal.innerHTML = content;
+
   document.body.appendChild(modal);
 
   modal.addEventListener('click', event => {
     if (event.target === modal) closeModal();
   });
 
-  modal.querySelector('.close-form')?.addEventListener('click', closeModal);
+  modal.querySelector('.close-form')?.addEventListener(
+    'click',
+    closeModal
+  );
 
   return modal;
 }
 
+// ========================================
+// TROPHY IMPORTER - PS5 / PS4
+// ========================================
+
 async function openTrophyImporter(gameIndex) {
+
   const modal = createModal(`
-    <div class="game-form panel" style="width:100%;max-width:500px;max-height:90vh;overflow-y:auto;padding:20px">
+    <div class="game-form panel"
+      style="width:100%;max-width:500px;max-height:90vh;overflow-y:auto;padding:20px">
+
       <div class="section-heading">
         <h2>Import Trophy List</h2>
         <button type="button" class="close-form">✕</button>
@@ -198,10 +229,12 @@ async function openTrophyImporter(gameIndex) {
 
       <div id="psrayResults"></div>
       <p id="psrayStatus"></p>
+
     </div>
   `);
 
   const search = async () => {
+
     const query = modal.querySelector('#psraySearch').value.trim();
     const platform = modal.querySelector('#psrayPlatform').value;
     const results = modal.querySelector('#psrayResults');
@@ -216,6 +249,7 @@ async function openTrophyImporter(gameIndex) {
     results.innerHTML = '';
 
     try {
+
       const params = new URLSearchParams({
         q: query,
         'platform[]': platform,
@@ -242,10 +276,12 @@ async function openTrophyImporter(gameIndex) {
       results.innerHTML = games.map(game => `
         <button type="button"
           class="add-button"
-          data-psray-id="${game.id}"
+          data-psray-id="${escapeHtml(game.id)}"
           style="width:100%;margin:8px 0;text-align:left">
+
           ${escapeHtml(game.localized_name || game.name)}
           (${escapeHtml((game.platform || []).join(', '))})
+
         </button>
       `).join('');
 
@@ -264,7 +300,9 @@ async function openTrophyImporter(gameIndex) {
   };
 
   modal.querySelector('#psrayResults').onclick = async event => {
+
     const button = event.target.closest('[data-psray-id]');
+
     if (!button) return;
 
     const id = button.dataset.psrayId;
@@ -273,8 +311,9 @@ async function openTrophyImporter(gameIndex) {
     status.textContent = 'Importing trophies...';
 
     try {
+
       const response = await fetch(
-        `https://api.psray.net/trophies/${id}?lang=en`
+        `https://api.psray.net/trophies/${encodeURIComponent(id)}?lang=en`
       );
 
       if (!response.ok) throw new Error('Import failed');
@@ -293,7 +332,7 @@ async function openTrophyImporter(gameIndex) {
           importId: `${group.id}-${trophy.id}`,
           name: trophy.localized_name || trophy.name,
           description: trophy.localized_detail || trophy.detail || '',
-          tier: trophy.type,
+          tier: String(trophy.type || '').toLowerCase(),
           earned: false,
           source: 'psray',
           group: group.localized_name || group.name
@@ -316,6 +355,7 @@ async function openTrophyImporter(gameIndex) {
 
       syncCounts(game);
       saveGames(games);
+
       closeModal();
       openTrophyList(gameIndex);
       renderGames();
@@ -326,7 +366,12 @@ async function openTrophyImporter(gameIndex) {
   };
 }
 
+// ========================================
+// ADD / EDIT GAME
+// ========================================
+
 function openGameForm(index = null) {
+
   const games = getGames();
 
   const game = index === null ? {
@@ -344,19 +389,25 @@ function openGameForm(index = null) {
     trophies: []
   } : games[index];
 
+  if (!game) return;
+
   const modal = createModal(`
-    <form class="game-form panel" style="width:100%;max-width:500px;max-height:90vh;overflow-y:auto;padding:20px">
+    <form class="game-form panel"
+      style="width:100%;max-width:500px;max-height:90vh;overflow-y:auto;padding:20px">
+
       <div class="section-heading">
         <h2>${index === null ? 'Add New Game' : 'Edit Game'}</h2>
         <button type="button" class="close-form">✕</button>
       </div>
 
       <label>Game Name</label>
+
       <input name="name" required maxlength="80"
         placeholder="Enter game title"
         value="${escapeHtml(game.name)}">
 
       <label>Platform</label>
+
       <select name="platform">
         ${['PS5','PS4','PC','Xbox','Other'].map(p =>
           `<option ${game.platform === p ? 'selected' : ''}>${p}</option>`
@@ -364,6 +415,7 @@ function openGameForm(index = null) {
       </select>
 
       <label>Game Cover Image URL (optional)</label>
+
       <input name="artwork" type="url"
         placeholder="Paste artwork image URL"
         value="${escapeHtml(game.artwork || '')}">
@@ -371,30 +423,38 @@ function openGameForm(index = null) {
       <h3>Trophy Progress</h3>
 
       <div class="trophy-form-grid">
+
         ${tiers.map(type => {
+
           const capital = type[0].toUpperCase() + type.slice(1);
+
           return `
             <div>
               <label>${capital} earned</label>
               <input type="number" name="${type}" min="0"
                 value="${Number(game[type] || 0)}">
             </div>
+
             <div>
               <label>${capital} total</label>
               <input type="number" name="total${capital}" min="0"
                 value="${Number(game['total' + capital] || 0)}">
             </div>
           `;
+
         }).join('')}
+
       </div>
 
       <button type="submit" class="add-button save-game">
         Save Game
       </button>
+
     </form>
   `);
 
   modal.querySelector('form').onsubmit = event => {
+
     event.preventDefault();
 
     const data = new FormData(event.target);
@@ -411,11 +471,16 @@ function openGameForm(index = null) {
     if (!updated.name) return;
 
     if (!updated.trophies.length) {
+
       tiers.forEach(type => {
+
         const capital = type[0].toUpperCase() + type.slice(1);
+
         updated[type] = Number(data.get(type));
         updated['total' + capital] = Number(data.get('total' + capital));
+
       });
+
     } else {
       syncCounts(updated);
     }
@@ -432,8 +497,12 @@ function openGameForm(index = null) {
   };
 }
 
+// ========================================
+// VIEW TROPHY LIST
+// ========================================
 
 function openTrophyList(index) {
+
   const games = getGames();
   const game = games[index];
 
@@ -442,9 +511,13 @@ function openTrophyList(index) {
   const progress = calculateProgress(game);
 
   const trophyRows = game.trophies.length
+
     ? game.trophies.map((t, trophyIndex) => `
+
       <div class="panel" style="padding:12px;margin:10px 0">
+
         <div style="display:flex;align-items:center;gap:10px">
+
           <div style="font-size:25px">
             ${t.tier === 'platinum' ? '✥' :
               t.tier === 'gold' ? '🥇' :
@@ -452,9 +525,15 @@ function openTrophyList(index) {
           </div>
 
           <div style="flex:1;min-width:0">
+
             <strong>${escapeHtml(t.name)}</strong>
-            <div><small>${escapeHtml(t.tier.toUpperCase())}</small></div>
+
+            <div>
+              <small>${escapeHtml(t.tier.toUpperCase())}</small>
+            </div>
+
             <small>${escapeHtml(t.description || '')}</small>
+
           </div>
 
           <button type="button" data-toggle="${trophyIndex}">
@@ -464,22 +543,33 @@ function openTrophyList(index) {
           <button type="button" data-remove-trophy="${trophyIndex}">
             ✕
           </button>
+
         </div>
+
       </div>
+
     `).join('')
+
     : '<p>No trophies added yet. Add your first trophy below.</p>';
 
   const modal = createModal(`
-    <div class="panel" style="width:100%;max-width:550px;max-height:90vh;overflow-y:auto;padding:20px">
+
+    <div class="panel"
+      style="width:100%;max-width:550px;max-height:90vh;overflow-y:auto;padding:20px">
+
       <div class="section-heading">
+
         <div>
           <h2>${escapeHtml(game.name)}</h2>
           <small>${escapeHtml(game.platform)}</small>
         </div>
+
         <button type="button" class="close-form">✕</button>
+
       </div>
 
       <h3>Trophy Progress</h3>
+
       <h2>${progress}% Complete</h2>
 
       <div class="game-progress">
@@ -500,62 +590,101 @@ function openTrophyList(index) {
       <button class="add-button" type="button" id="newTrophy">
         + Add Trophy
       </button>
+
     </div>
+
   `);
 
+  // Mark trophy as earned / unearned
+
   modal.querySelectorAll('[data-toggle]').forEach(button => {
+
     button.onclick = () => {
+
       const trophy = game.trophies[Number(button.dataset.toggle)];
+
       trophy.earned = !trophy.earned;
+
       syncCounts(game);
       saveGames(games);
+
       openTrophyList(index);
       renderGames();
     };
+
   });
 
+  // Remove trophy
+
   modal.querySelectorAll('[data-remove-trophy]').forEach(button => {
+
     button.onclick = () => {
+
       if (!confirm('Remove this trophy?')) return;
 
       game.trophies.splice(Number(button.dataset.removeTrophy), 1);
+
       syncCounts(game);
       saveGames(games);
+
       openTrophyList(index);
       renderGames();
     };
+
   });
 
-  modal.querySelector('#newTrophy').onclick = () =>
+  // Add trophy button
+
+  modal.querySelector('#newTrophy').onclick = () => {
     openTrophyForm(index);
+  };
+
+  // Import trophy list button
 
   const importButton = document.createElement('button');
+
   importButton.type = 'button';
   importButton.className = 'add-button';
   importButton.textContent = '⬇ Import Trophy List';
 
-  importButton.onclick = () => openTrophyImporter(index);
+  importButton.onclick = () => {
+    openTrophyImporter(index);
+  };
 
   modal.querySelector('#newTrophy').after(importButton);
 }
 
+// ========================================
+// ADD INDIVIDUAL TROPHY
+// ========================================
+
 function openTrophyForm(gameIndex) {
+
   const modal = createModal(`
-    <form class="game-form panel" style="width:100%;max-width:450px;padding:20px">
+
+    <form class="game-form panel"
+      style="width:100%;max-width:450px;padding:20px">
+
       <div class="section-heading">
+
         <h2>Add Trophy</h2>
+
         <button type="button" class="close-form">✕</button>
+
       </div>
 
       <label>Trophy Name</label>
+
       <input name="name" required maxlength="100"
         placeholder="Enter trophy name">
 
       <label>Description</label>
+
       <textarea name="description" rows="3"
         placeholder="Enter trophy description"></textarea>
 
       <label>Trophy Tier</label>
+
       <select name="tier">
         <option value="platinum">Platinum</option>
         <option value="gold">Gold</option>
@@ -564,17 +693,23 @@ function openTrophyForm(gameIndex) {
       </select>
 
       <label style="display:flex;align-items:center;gap:10px;margin:15px 0">
+
         <input type="checkbox" name="earned">
+
         Already earned
+
       </label>
 
       <button type="submit" class="add-button">
         Save Trophy
       </button>
+
     </form>
+
   `);
 
   modal.querySelector('form').onsubmit = event => {
+
     event.preventDefault();
 
     const games = getGames();
@@ -585,42 +720,82 @@ function openTrophyForm(gameIndex) {
     const data = new FormData(event.target);
 
     game.trophies.push({
+
       id: `trophy-${Date.now()}`,
+
       name: data.get('name').trim(),
+
       description: data.get('description').trim(),
+
       tier: data.get('tier'),
+
       earned: data.has('earned')
+
     });
 
     syncCounts(game);
     saveGames(games);
+
     openTrophyList(gameIndex);
     renderGames();
   };
 }
 
+// ========================================
+// ADD GAME BUTTON
+// ========================================
+
+document.getElementById('addGame')?.addEventListener('click', () => {
+  openGameForm();
+});
+
+// ========================================
+// GAME LIBRARY BUTTONS
+// ========================================
 
 document.getElementById('gameList')?.addEventListener('click', event => {
+
   const edit = event.target.closest('[data-edit]');
   const remove = event.target.closest('[data-delete]');
   const open = event.target.closest('[data-open-game]');
 
-  if (edit) openGameForm(Number(edit.dataset.edit));
+  if (edit) {
+    openGameForm(Number(edit.dataset.edit));
+  }
 
-  if (open) openTrophyList(Number(open.dataset.openGame));
+  if (open) {
+    openTrophyList(Number(open.dataset.openGame));
+  }
 
   if (remove) {
+
     if (!confirm('Remove this game from your library?')) return;
 
     const games = getGames();
+
     games.splice(Number(remove.dataset.delete), 1);
+
     saveGames(games);
     renderGames();
   }
+
 });
+
+// ========================================
+// SERVICE WORKER
+// ========================================
 
 window.addEventListener('load', () => {
-  navigator.serviceWorker.register('./service-worker.js').catch(() => {});
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./service-worker.js')
+      .catch(error => console.log('Service worker error:', error));
+  }
+
 });
 
-  
+// ========================================
+// INITIAL GAME LIBRARY DISPLAY
+// ========================================
+
+renderGames();
