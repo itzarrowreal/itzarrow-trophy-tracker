@@ -524,19 +524,19 @@ function openTrophyList(index) {
       renderGames();
     };
   });
+  const importButton = document.createElement('button');
 
-  modal.querySelector('#newTrophy').onclick = () => openTrophyForm(index);
+  importButton.type = 'button';
+  importButton.className = 'add-button';
+  importButton.textContent = '⬇ Import Trophy List';
+
+  importButton.onclick = () => openTrophyImporter(index);
+
+  modal.querySelector('#newTrophy').after(importButton);
 }
-const importButton = document.createElement('button');
 
-importButton.type = 'button';
-importButton.className = 'add-button';
-importButton.textContent = '⬇ Import Trophy List';
-
-importButton.onclick = () => openTrophyImporter(index);
-
-modal.querySelector('#newTrophy').after(importButton);
 function openTrophyForm(gameIndex) {
+  modal.querySelector('#newTrophy').onclick = () => openTrophyForm(
   const modal = createModal(`
     <form class="game-form panel" style="width:100%;max-width:450px;padding:20px">
       <div class="section-heading">
