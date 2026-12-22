@@ -460,8 +460,8 @@ document.getElementById('gameList')?.addEventListener('click', event => {
   }
 });
 
+window.addEventListener('load', () => {
+  navigator.serviceWorker.register('./service-worker.js').catch(() => {});
+});
 
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./service-worker.js').catch(() => {});
-  });
-
+  
