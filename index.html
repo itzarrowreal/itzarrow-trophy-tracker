@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#05091b"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Trophy Hunting Tracker</title><link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="app-shell">
+    <header class="hero">
+      <div class="brand-mark"><span>🏆</span></div>
+      <div class="brand-copy"><div>Trophy Hunting</div><strong>Tracker</strong></div>
+      <button class="settings" aria-label="Settings" data-page="Settings">⚙</button>
+      <div class="hero-art" aria-hidden="true">⚔</div>
+    </header>
+
+    <section class="page active" id="page-Home">
+      <article class="game-card panel">
+        <div class="game-top">
+          <div class="game-art">FF<br><small>VII</small></div>
+          <div class="game-info"><h2>FINAL FANTASY VII REMAKE</h2><span class="platform">🎮 PS5</span></div>
+          <div class="progress-ring" style="--progress:85"><span>85%<small>Progress</small></span></div>
+        </div>
+        <div class="trophy-counts">
+          <div><b class="platinum">✥</b><strong>1</strong><small>Platinum</small></div>
+          <div><b class="gold">🏆</b><strong>3</strong><small>Gold</small></div>
+          <div><b class="silver">🏆</b><strong>13</strong><small>Silver</small></div>
+          <div><b class="bronze">🏆</b><strong>32</strong><small>Bronze</small></div>
+        </div>
+        <div class="game-meta"><div>◷ <strong>87h 24m</strong><small>Playtime</small></div><div>▦ <strong>15/12/2026</strong><small>Last Trophy</small></div></div>
+      </article>
+
+      <article class="panel recent">
+        <div class="section-heading"><h2>✦ Recent Trophies</h2><button data-page="Library">View All →</button></div>
+        <div class="trophy-row"><div class="trophy-art blue">✧</div><div class="trophy-desc"><strong>The End of the Journey</strong><small>Earn all trophies.</small><em>✥ Platinum</em></div><time>15/12/2026<br>14:21</time></div>
+        <div class="trophy-row"><div class="trophy-art moon">☾</div><div class="trophy-desc"><strong>A New Hope</strong><small>Complete Chapter 18.</small><em>🏆 Gold</em></div><time>15/12/2026<br>13:47</time></div>
+        <div class="trophy-row"><div class="trophy-art chocobo">♞</div><div class="trophy-desc"><strong>Chocobo Rider</strong><small>Win a Chocobo race.</small><em>🏆 Silver</em></div><time>14/12/2026<br>20:19</time></div>
+      </article>
+
+      <article class="panel collection" data-page="Stats">
+        <div class="section-heading"><h2>▥ Platinum Collection</h2><span>›</span></div>
+        <div class="collection-body"><div class="mini-cup">🏆</div><div class="platinum-total"><strong>142</strong><small>Platinums</small></div><div class="collection-divider"></div><div class="mini-ring"><strong>12.8%</strong></div><div class="total-trophies">of 1,103<br>Trophies</div></div>
+      </article>
+    </section>
+
+    <section class="page" id="page-Games"><div class="page-title"><h1>Games</h1><button class="add-button" id="addGame">＋ Add Game</button></div><div class="panel placeholder"><span>🎮</span><h2>Your Game Library</h2><p>Add games to start tracking your trophy progress.</p></div><div id="gameList"></div></section>
+    <section class="page" id="page-Library"><div class="page-title"><h1>Trophy Library</h1></div><div class="filter-tabs"><button class="selected">All</button><button>Platinum</button><button>Gold</button><button>Silver</button><button>Bronze</button></div><div class="panel placeholder"><span>🏆</span><h2>Your trophies live here</h2><p>Earned trophies will appear in your collection.</p></div></section>
+    <section class="page" id="page-Stats"><div class="page-title"><h1>Your Statistics</h1></div><div class="stats-grid"><div class="panel stat"><small>Platinums</small><strong>0</strong></div><div class="panel stat"><small>Total trophies</small><strong>0</strong></div><div class="panel stat"><small>Games completed</small><strong>0</strong></div><div class="panel stat"><small>Completion rate</small><strong>0%</strong></div></div><div class="panel placeholder"><span>📈</span><h2>Your hunting history</h2><p>Your stats will grow as you add games and trophies.</p></div></section>
+    <section class="page" id="page-Settings"><div class="page-title"><h1>Settings</h1></div><div class="panel setting-row"><div><strong>App storage</strong><small>Saved locally on this iPhone</small></div><span>✓</span></div><div class="panel setting-row"><div><strong>Backup & restore</strong><small>Coming in a later build</small></div><span>›</span></div><div class="panel setting-row"><div><strong>About</strong><small>ItzArrow Trophy Hunting Tracker</small></div><span>›</span></div></section>
+
+    <nav class="bottom-nav" aria-label="Main navigation">
+      <button class="nav-item selected" data-page="Home"><span>⌂</span><small>Home</small></button>
+      <button class="nav-item" data-page="Games"><span>🎮</span><small>Games</small></button>
+      <button class="nav-item" data-page="Library"><span>🏆</span><small>Library</small></button>
+      <button class="nav-item" data-page="Stats"><span>▥</span><small>Stats</small></button>
+      <button class="nav-item" data-page="Settings"><span>☰</span><small>More</small></button>
+    </nav>
+  </main>
+  <script src="app.js"></script>
+</body></html>
