@@ -460,10 +460,7 @@ document.getElementById('gameList')?.addEventListener('click', event => {
   }
 });
 
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(savedGames));
-}
 
-loadPlayStationTrophies();
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./service-worker.js').catch(() => {});
   });
