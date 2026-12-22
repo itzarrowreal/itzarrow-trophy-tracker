@@ -460,9 +460,20 @@ document.getElementById('gameList')?.addEventListener('click', event => {
   }
 });
 
-renderGames();
+// Automatic PS4 / PS5 trophy system
+async function loadPlayStationTrophies() {
+    const savedGames = JSON.parse(localStorage.getItem('games') || '[]');
 
-if ('serviceWorker' in navigator) {
+    for (const game of savedGames) {
+        if (!game.trophies) {
+            game.trophies = [];
+        }
+    }
+
+    localStorage.setItem('games', JSON.stringify(savedGames));
+}
+
+loadPlayStationTrophies();
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./service-worker.js').catch(() => {});
   });
