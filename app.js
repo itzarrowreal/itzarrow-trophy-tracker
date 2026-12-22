@@ -527,7 +527,15 @@ function openTrophyList(index) {
 
   modal.querySelector('#newTrophy').onclick = () => openTrophyForm(index);
 }
+const importButton = document.createElement('button');
 
+importButton.type = 'button';
+importButton.className = 'add-button';
+importButton.textContent = '⬇ Import Trophy List';
+
+importButton.onclick = () => openTrophyImporter(index);
+
+modal.querySelector('#newTrophy').after(importButton);
 function openTrophyForm(gameIndex) {
   const modal = createModal(`
     <form class="game-form panel" style="width:100%;max-width:450px;padding:20px">
