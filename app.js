@@ -459,7 +459,6 @@ document.getElementById('gameList')?.addEventListener('click', event => {
     renderGames();
   }
 });
-
 // Automatic PS4 / PS5 trophy system
 async function loadPlayStationTrophies() {
   const savedGames = getGames();
