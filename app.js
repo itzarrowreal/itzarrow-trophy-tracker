@@ -432,6 +432,7 @@ function openGameForm(index = null) {
   };
 }
 
+
 function openTrophyList(index) {
   const games = getGames();
   const game = games[index];
@@ -524,27 +525,11 @@ function openTrophyList(index) {
       renderGames();
     };
   });
-  const importButton = document.createElement('button');
 
-  importButton.type = 'button';
-  importButton.className = 'add-button';
-  importButton.textContent = '⬇ Import Trophy List';
-
-  importButton.onclick = () => openTrophyImporter(index);
-
-    modal.querySelector('#newTrophy').onclick = () => openTrophyForm(index);
+  modal.querySelector('#newTrophy').onclick = () =>
+    openTrophyForm(index);
 
   const importButton = document.createElement('button');
-
-  importButton.type = 'button';
-  importButton.className = 'add-button';
-  importButton.textContent = '⬇ Import Trophy List';
-
-  importButton.onclick = () => openTrophyImporter(index);
-  modal.querySelector('#newTrophy').onclick = () => openTrophyForm(index);
-
-  const importButton = document.createElement('button');
-
   importButton.type = 'button';
   importButton.className = 'add-button';
   importButton.textContent = '⬇ Import Trophy List';
@@ -555,8 +540,6 @@ function openTrophyList(index) {
 }
 
 function openTrophyForm(gameIndex) {
-
-  modal.querySelector('#newTrophy').onclick = () => openTrophyForm(
   const modal = createModal(`
     <form class="game-form panel" style="width:100%;max-width:450px;padding:20px">
       <div class="section-heading">
@@ -616,9 +599,6 @@ function openTrophyForm(gameIndex) {
   };
 }
 
-document.getElementById('addGame')?.addEventListener('click', () =>
-  openGameForm()
-);
 
 document.getElementById('gameList')?.addEventListener('click', event => {
   const edit = event.target.closest('[data-edit]');
