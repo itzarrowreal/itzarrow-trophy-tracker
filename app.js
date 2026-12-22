@@ -462,15 +462,15 @@ document.getElementById('gameList')?.addEventListener('click', event => {
 
 // Automatic PS4 / PS5 trophy system
 async function loadPlayStationTrophies() {
-    const savedGames = JSON.parse(localStorage.getItem('games') || '[]');
+  const savedGames = getGames();
 
-    for (const game of savedGames) {
-        if (!game.trophies) {
-            game.trophies = [];
-        }
+  savedGames.forEach(game => {
+    if (!Array.isArray(game.trophies)) {
+      game.trophies = [];
     }
+  });
 
-    localStorage.setItem('games', JSON.stringify(savedGames));
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(savedGames));
 }
 
 loadPlayStationTrophies();
