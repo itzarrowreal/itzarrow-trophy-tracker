@@ -16,7 +16,12 @@ const STORAGE_KEY = 'itht-games';
 
 function getGames() {
   try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    const games = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    return games.map((g, i) => ({
+      ...g,
+      id: g.id || `game-${i}-${Date.now()}`,
+      trophies: Array.isArray(g.trophies) ? g.trophies : []
+    }));
   } catch {
     return [];
   }
