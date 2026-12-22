@@ -175,6 +175,157 @@ function createModal(content) {
   return modal;
 }
 
+async function openTrophyImporter(gameIndex) {
+  const modal = createModal(`
+    <div class="game-form panel" style="width:100%;max-width:500px;max-height:90vh;overflow-y:auto;padding:20px">
+      <div class="section-heading">
+        <h2>Import Trophy List</h2>
+        <button type="button" class="close-form">✕</button>
+      </div>
+
+      <label>Game Name</label>
+      <input id="psraySearch" placeholder="Search for a game">
+
+      <label>Platform</label>
+      <select id="psrayPlatform">
+        <option value="PS5">PlayStation 5</option>
+        <option value="PS4">PlayStation 4</option>
+      </select>
+
+      <button class="add-button" id="psraySearchButton" type="button">
+        Search Games
+      </button>
+
+      <div id="psrayResults"></div>
+      <p id="psrayStatus"></p>
+    </div>
+  `);
+
+  const search = async () => {
+    const query = modal.querySelector('#psraySearch').value.trim();
+    const platform = modal.querySelector('#psrayPlatform').value;
+    const results = modal.querySelector('#psrayResults');
+    const status = modal.querySelector('#psrayStatus');
+
+    if (!query) {
+      status.textContent = 'Enter a game name first.';
+      return;
+    }
+
+    status.textContent = 'Searching...';
+    results.innerHTML = '';
+
+    try {
+      const params = new URLSearchParams({
+        q: query,
+        'platform[]': platform,
+        per_page: '20',
+        lang: 'en'
+      });
+
+      const response = await fetch(
+        `https://api.psray.net/trophies?${params}`
+      );
+
+      if (!response.ok) throw new Error('Search failed');
+
+      const json = await response.json();
+      const games = json.data || [];
+
+      if (!games.length) {
+        status.textContent = 'No matching games found.';
+        return;
+      }
+
+      status.textContent = 'Select the correct game:';
+
+      results.innerHTML = games.map(game => `
+        <button type="button"
+          class="add-button"
+          data-psray-id="${game.id}"
+          style="width:100%;margin:8px 0;text-align:left">
+          ${escapeHtml(game.localized_name || game.name)}
+          (${escapeHtml((game.platform || []).join(', '))})
+        </button>
+      `).join('');
+
+    } catch (error) {
+      status.textContent = 'Could not connect. Please try again.';
+    }
+  };
+
+  modal.querySelector('#psraySearchButton').onclick = search;
+
+  modal.querySelector('#psraySearch').onkeydown = event => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      search();
+    }
+  };
+
+  modal.querySelector('#psrayResults').onclick = async event => {
+    const button = event.target.closest('[data-psray-id]');
+    if (!button) return;
+
+    const id = button.dataset.psrayId;
+    const status = modal.querySelector('#psrayStatus');
+
+    status.textContent = 'Importing trophies...';
+
+    try {
+      const response = await fetch(
+        `https://api.psray.net/trophies/${id}?lang=en`
+      );
+
+      if (!response.ok) throw new Error('Import failed');
+
+      const json = await response.json();
+      const groups = json.data?.groups || [];
+
+      const games = getGames();
+      const game = games[gameIndex];
+
+      if (!game) throw new Error('Game not found');
+
+      const imported = groups.flatMap(group =>
+        (group.trophies || []).map(trophy => ({
+          id: `psray-${group.id}-${trophy.id}`,
+          importId: `${group.id}-${trophy.id}`,
+          name: trophy.localized_name || trophy.name,
+          description: trophy.localized_detail || trophy.detail || '',
+          tier: trophy.type,
+          earned: false,
+          source: 'psray',
+          group: group.localized_name || group.name
+        }))
+      );
+
+      if (!imported.length) {
+        throw new Error('No trophies found');
+      }
+
+      const existing = new Set(
+        game.trophies.map(t => t.importId).filter(Boolean)
+      );
+
+      const newTrophies = imported.filter(
+        t => !existing.has(t.importId)
+      );
+
+      game.trophies.push(...newTrophies);
+
+      syncCounts(game);
+      saveGames(games);
+      closeModal();
+      openTrophyList(gameIndex);
+      renderGames();
+
+    } catch (error) {
+      status.textContent = error.message || 'Import failed. Try again.';
+    }
+  };
+}
+
 function openGameForm(index = null) {
   const games = getGames();
 
