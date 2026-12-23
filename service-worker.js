@@ -1,6 +1,6 @@
-const CACHE = 'itzarrow-trophy-tracker-v5';
+const CACHE = 'itzarrow-trophy-tracker-v6';
 const scope = self.registration.scope;
-const SHELL = ['./', './index.html', './styles.css?v=5', './app.js?v=5', './manifest.webmanifest?v=4', './apple-touch-icon.png', './icon-192.png', './icon-512.png'];
+const SHELL = ['./', './index.html', './styles.css?v=6', './app.js?v=6', './sync.js?v=6', './manifest.webmanifest?v=4', './apple-touch-icon.png', './icon-192.png', './icon-512.png'];
 const shellUrls = new Set(SHELL.map(file => new URL(file, scope).href));
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL.map(file => new Request(new URL(file, scope), {cache:'reload'})))).then(() => self.skipWaiting()));

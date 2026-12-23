@@ -85,3 +85,5 @@ body:has(#page-Library.active) .hero{height:138px;padding-bottom:12px}
 @media(max-width:375px){body:has(#page-Library.active) .hero{height:123px}.library-groups .library-group{padding:11px 10px 4px}.library-trophy-row .trophy-art{width:48px;height:48px}.library-trophy-meta{gap:5px}}
 .library-trophy-row .trophy-art{position:relative}
 .library-trophy-row .trophy-art img{position:absolute;inset:0;background:#10172b}
+
+.cloud-sync-panel{padding:16px;margin:12px 0}.cloud-sync-panel h2{margin:0;color:#7feaff;font-size:19px}.cloud-sync-panel p{font-size:13px;line-height:1.55;color:#a9b4e8}.cloud-sync-panel input{background:#09122b;border:1px solid #53679e;border-radius:8px;color:#fff;padding:12px;width:100%;font-size:16px}.cloud-sync-panel button{display:block;width:100%;margin-top:8px}.cloud-sync-panel #cloudSyncStatus{font-weight:700;color:#7feaff;overflow-wrap:anywhere}
