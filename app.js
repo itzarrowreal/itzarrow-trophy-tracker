@@ -825,7 +825,9 @@ window.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  renderGames();
+    renderGames();
+  renderDashboard();
+  renderTrophyLibrary();
 });
 
 // ========================================
