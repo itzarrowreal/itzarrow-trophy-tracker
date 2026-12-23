@@ -53,3 +53,35 @@ button:disabled{opacity:.55;cursor:not-allowed}
 .trophy-status{flex-shrink:0;text-align:right;font-size:11px;font-weight:700;color:var(--muted);white-space:nowrap}
 .trophy-status.is-earned{color:var(--cyan)}
 .trophy-status small{display:block;font-weight:400;color:var(--muted);margin-top:4px}
+
+/* Compact Library: one summary card per game, clear tier and earned status. */
+body:has(#page-Library.active) .hero{height:138px;padding-bottom:12px}
+#page-Library .page-title{padding:8px 2px 12px}
+#page-Library .filter-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;overflow:visible;padding-bottom:14px}
+#page-Library .filter-tabs button{font-size:12px;padding:8px 3px;min-height:36px}
+.library-groups{display:grid;gap:12px}
+.library-groups .library-group{padding:13px 12px 4px;margin:0;border:1px solid #293867;overflow:hidden}
+.library-groups .library-group-header{padding:0 0 9px;gap:8px}
+.library-groups .library-group-header h2{font-size:17px}
+.library-groups .library-group-header p{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;margin:6px 0 0}
+.library-groups .library-group-header p strong{color:var(--cyan);font-size:12px}
+.library-platform{font-size:10px;font-weight:700;color:var(--cyan);background:#10233f;border:1px solid #28436a;border-radius:5px;padding:2px 5px}
+.library-groups .library-group-header button{min-height:38px;border-radius:12px;font-size:12px}
+.library-progress{height:5px;background:#1a2550;border-radius:99px;overflow:hidden;margin-bottom:7px}
+.library-progress>div{height:100%;border-radius:99px;background:linear-gradient(90deg,var(--cyan),var(--purple))}
+.library-collapse{display:flex;align-items:center;justify-content:space-between;width:100%;background:transparent;border:0;color:#cbd6ff;text-align:left;padding:9px 0;min-height:38px;font-size:13px;font-weight:700}
+.library-collapse small{font-size:11px;color:var(--muted);font-weight:500;margin-left:5px}
+.library-collapse>span:last-child{font-size:21px;color:var(--cyan);line-height:1}
+.library-trophy-row{display:flex;align-items:flex-start;gap:10px;padding:11px 0;border-top:1px solid #1d2854}
+.library-trophy-row .trophy-art{width:53px;height:53px;align-self:flex-start;border-radius:9px;border-color:#374667;font-size:25px}
+.library-trophy-copy{min-width:0;flex:1}
+.library-trophy-copy>strong{display:block;font-size:14px;line-height:1.28;overflow-wrap:anywhere}
+.library-trophy-detail{display:block;font-size:12px;line-height:1.35;color:var(--muted);margin:3px 0 5px;overflow-wrap:anywhere}
+.library-trophy-meta{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:5px}
+.tier-tag{font-size:10px;font-weight:700;padding:3px 6px;border-radius:5px;border:1px solid currentColor;line-height:1.1}
+.library-trophy-meta .trophy-status{font-size:11px;font-weight:600;text-align:left}
+.library-trophy-date{color:var(--muted);font-size:10px;white-space:nowrap}
+.game-modal [data-toggle][aria-pressed=true]{border-color:#19d8ff88;background:#10304a;color:var(--cyan)}
+@media(max-width:375px){body:has(#page-Library.active) .hero{height:123px}.library-groups .library-group{padding:11px 10px 4px}.library-trophy-row .trophy-art{width:48px;height:48px}.library-trophy-meta{gap:5px}}
+.library-trophy-row .trophy-art{position:relative}
+.library-trophy-row .trophy-art img{position:absolute;inset:0;background:#10172b}

@@ -190,32 +190,62 @@ function renderDashboard(games) {
   }
 }
 
+// Keep each game's compact trophy section independently collapsible.
+const collapsedLibraryGames = new Set();
+
+// A failed third-party image should leave a tier icon, not a broken image.
+document.addEventListener('error', event => {
+  if (event.target.matches?.('.library-trophy-row .trophy-art img')) event.target.hidden = true;
+}, true);
+
+function libraryTrophyRows(trophies) {
+  return trophies.map(t => `
+    <div class="library-trophy-row">
+      <div class="trophy-art ${escapeHtml(t.tier)}"><span aria-hidden="true">${tierIcons[t.tier] || '🏆'}</span>${safeImage(t.icon) ? `<img src="${safeImage(t.icon)}" alt="" loading="lazy">` : ''}</div>
+      <div class="library-trophy-copy">
+        <strong>${escapeHtml(t.name)}</strong>
+        ${t.description ? `<small class="library-trophy-detail">${escapeHtml(t.description)}</small>` : ''}
+        <div class="library-trophy-meta">
+          <span class="tier-tag ${escapeHtml(t.tier)}">${escapeHtml(cap(t.tier))}</span>
+          <span class="trophy-status ${t.earned ? 'is-earned' : 'is-locked'}">${t.earned ? '✓ Earned' : '○ Not earned'}</span>
+          ${t.earned && validDate(t.earnedAt) ? `<time class="library-trophy-date">${dateLabel(t.earnedAt)}</time>` : ''}
+        </div>
+      </div>
+    </div>`).join('');
+}
+
 function renderTrophyLibrary(games) {
   const container = document.getElementById('trophyLibrary');
   if (!container) return;
   const groups = games.map((game, index) => {
-    const trophies = game.trophies
-      .filter(t => tiers.includes(t.tier))
-      .map(t => ({...t, gameName: game.name, platform: game.platform}));
+    const trophies = game.trophies.filter(t => tiers.includes(t.tier));
     const filtered = libraryFilter === 'all' ? trophies : trophies.filter(t => t.tier === libraryFilter);
     return {game, index, trophies, filtered};
   }).filter(group => libraryFilter === 'all' || group.filtered.length);
-  container.innerHTML = groups.length ? groups.map(({game,index,trophies,filtered}) => `
-    <section class="library-group">
+  container.innerHTML = groups.length ? groups.map(({game,index,trophies,filtered}) => {
+    const earned = trophies.filter(t => t.earned).length;
+    const percent = trophies.length ? Math.round(100 * earned / trophies.length) : 0;
+    const collapsed = libraryFilter === 'all' && collapsedLibraryGames.has(game.id) && trophies.length > 0;
+    return `
+    <section class="library-group panel">
       <div class="library-group-header">
         <div>
           <h2>${escapeHtml(game.name)}</h2>
-          <p>${escapeHtml(game.platform)} · ${trophies.filter(t => t.earned).length}/${trophies.length} named trophies earned</p>
+          <p><span class="library-platform">${escapeHtml(game.platform)}</span><span>${earned}/${trophies.length} earned</span><strong>${percent}%</strong></p>
         </div>
         <button type="button" class="add-button" data-library-game="${index}">${trophies.length ? 'Manage' : 'Add trophies'}</button>
       </div>
-      ${filtered.length ? trophyRows(filtered, true) : `
+      <div class="library-progress" role="progressbar" aria-label="Named trophy progress" aria-valuenow="${percent}" aria-valuemin="0" aria-valuemax="100"><div style="width:${percent}%"></div></div>
+      ${filtered.length ? `
+        <button class="library-collapse" type="button" data-library-collapse="${index}" aria-expanded="${!collapsed}" aria-controls="library-list-${index}"><span>${libraryFilter === 'all' ? 'Trophies' : cap(libraryFilter) + ' trophies'} <small>${filtered.length}</small></span><span aria-hidden="true">${collapsed ? '⌄' : '⌃'}</span></button>
+        <div id="library-list-${index}" ${collapsed ? 'hidden' : ''}>${libraryTrophyRows(filtered)}</div>` : `
         <p class="empty-copy">No individual trophies added yet. Add them manually or import the PS4/PS5 trophy list.</p>
         ${['PS4','PS5'].includes(game.platform) ? `<button type="button" class="add-button library-import" data-library-import="${index}">⬇ Import Trophy List</button>` : ''}
       `}
-    </section>`).join('') : libraryFilter === 'all'
-      ? '<div class="empty-state"><span>🏆</span><h2>No games in your Library yet</h2><p>Add a game to start your trophy collection.</p><button class="add-button" data-page="Games">Open Games</button></div>'
-      : '<div class="empty-state"><span>🏆</span><h2>No matching trophies yet</h2><p>Select All to see your games and trophy lists.</p></div>';
+    </section>`;
+  }).join('') : libraryFilter === 'all'
+      ? '<div class="panel empty-state"><span>🏆</span><h2>No games in your Library yet</h2><p>Add a game to start your trophy collection.</p><button class="add-button" data-page="Games">Open Games</button></div>'
+      : '<div class="panel empty-state"><span>🏆</span><h2>No matching trophies yet</h2><p>Select All to see your games and trophy lists.</p></div>';
   document.querySelectorAll('#page-Library [data-tier]').forEach(button => {
     const selected = button.dataset.tier === libraryFilter;
     button.classList.toggle('selected', selected);
@@ -718,7 +748,7 @@ function openTrophyList(index) {
 
           </div>
 
-          <button type="button" data-toggle="${trophyIndex}" aria-label="${t.earned ? 'Mark unearned' : 'Mark earned'}: ${escapeHtml(t.name)}">
+          <button type="button" data-toggle="${trophyIndex}" aria-pressed="${Boolean(t.earned)}" aria-label="${t.earned ? 'Mark unearned' : 'Mark earned'}: ${escapeHtml(t.name)}">
             ${t.earned ? '✓' : '○'}
           </button>
 
@@ -752,17 +782,17 @@ function openTrophyList(index) {
 
       <h3>Trophy Progress</h3>
 
-      <h2>${progress}% Complete</h2>
+      <h2 data-checklist-progress>${progress}% Complete</h2>
 
       <div class="game-progress">
-        <div style="width:${progress}%"></div>
+        <div data-checklist-progress-bar style="width:${progress}%"></div>
       </div>
 
       <div class="library-trophies">
-        <span>✥ ${getCounts(game).platinum}</span>
-        <span>🥇 ${getCounts(game).gold}</span>
-        <span>🥈 ${getCounts(game).silver}</span>
-        <span>🥉 ${getCounts(game).bronze}</span>
+        <span data-checklist-count="platinum">✥ ${getCounts(game).platinum}</span>
+        <span data-checklist-count="gold">🥇 ${getCounts(game).gold}</span>
+        <span data-checklist-count="silver">🥈 ${getCounts(game).silver}</span>
+        <span data-checklist-count="bronze">🥉 ${getCounts(game).bronze}</span>
       </div>
 
       ${manual ? `<div class="manual-note"><p>Earlier manual totals are preserved: ${tiers.map(t => cap(t) + ' ' + number(game.manualSummary.earned[t])).join(' · ')}. These are a minimum until you mark the matching individual trophies. They are not added twice. Manual counts greater than the imported tier total remain recorded here but are not included in progress.</p><button class="add-button" type="button" id="reconcileManual">Use checklist counts only</button></div>` : ''}
@@ -794,7 +824,18 @@ function openTrophyList(index) {
       syncCounts(game);
       saveGames(games);
 
-      openTrophyList(index);
+      // Update the existing control and summary in place. Reopening the
+      // modal would reset its scrollTop and lose the user's place on iOS.
+      button.textContent = trophy.earned ? '✓' : '○';
+      button.setAttribute('aria-pressed', String(trophy.earned));
+      button.setAttribute('aria-label', (trophy.earned ? 'Mark unearned: ' : 'Mark earned: ') + trophy.name);
+      const updatedProgress = calculateProgress(game);
+      modal.querySelector('[data-checklist-progress]').textContent = updatedProgress + '% Complete';
+      modal.querySelector('[data-checklist-progress-bar]').style.width = updatedProgress + '%';
+      const counts = getCounts(game);
+      for (const tier of tiers) {
+        modal.querySelector(`[data-checklist-count="${tier}"]`).textContent = tierIcons[tier] + ' ' + counts[tier];
+      }
       renderAll();
     };
 
@@ -954,8 +995,21 @@ window.addEventListener('DOMContentLoaded', () => {
   document.getElementById('trophyLibrary')?.addEventListener('click', event => {
     const manage = event.target.closest('[data-library-game]');
     const importer = event.target.closest('[data-library-import]');
+    const collapse = event.target.closest('[data-library-collapse]');
     if (manage) openTrophyList(Number(manage.dataset.libraryGame));
     else if (importer) openTrophyImporter(Number(importer.dataset.libraryImport));
+    else if (collapse) {
+      const game = getGames()[Number(collapse.dataset.libraryCollapse)];
+      const list = document.getElementById(collapse.getAttribute('aria-controls'));
+      if (!game || !list) return;
+      list.hidden = !list.hidden;
+      collapse.setAttribute('aria-expanded', String(!list.hidden));
+      collapse.lastElementChild.textContent = list.hidden ? '⌄' : '⌃';
+      if (libraryFilter === 'all') {
+        if (list.hidden) collapsedLibraryGames.add(game.id);
+        else collapsedLibraryGames.delete(game.id);
+      }
+    }
   });
   const addGameButton = document.getElementById('addGame');
 
