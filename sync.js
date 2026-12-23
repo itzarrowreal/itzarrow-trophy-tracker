@@ -13,7 +13,11 @@
   const concat=(a,b)=>{const out=new Uint8Array(a.length+b.length);out.set(a);out.set(b,a.length);return out;};
   const clone=o=>JSON.parse(JSON.stringify(o));
   const status=s=>{const el=document.getElementById('cloudSyncStatus');if(el)el.textContent=s;};
-  let busy=false;
+  let busy=false,pending=false,queued=null;
+  function queueSync(){
+    clearTimeout(queued);
+    queued=setTimeout(()=>{if(busy)pending=true;else sync();},400);
+  }
   function state(){const s=localStorage.getItem(KEY);return s?JSON.parse(s):{};}
   function saveState(s){localStorage.setItem(KEY,JSON.stringify(s));}
   async function keys(code){
@@ -136,21 +140,32 @@
     return result;
   }
   async function sync(){
-    if(busy||document.querySelector('.game-modal')||document.visibilityState==='hidden')return;
+    if(busy){pending=true;return;}
+    if(document.visibilityState==='hidden')return;
     let s;try{s=state();}catch{status('Sync setup could not be read. Local data was not changed.');return;}
     if(!s.code)return;
     busy=true;status('Syncing encrypted progress…');
     try{
       const prior=getGames(),local=snapshot(prior),raw=localStorage.getItem('itht-games');
       const remote=await exchange(s.code,local,s.baseline||empty());
-      if(document.querySelector('.game-modal')||localStorage.getItem('itht-games')!==raw||state().code!==s.code){status('Local edits in progress; will retry.');return;}
+      if(state().code!==s.code)return;
+      if(document.querySelector('.game-modal')||localStorage.getItem('itht-games')!==raw){
+        // The submitted snapshot was acknowledged by the server. Use that
+        // actual local snapshot as the baseline, not the unseen remote state.
+        // This exports subsequent reversals even if they happen mid-request,
+        // and never overwrites the modal's in-memory checklist.
+        s.baseline=local;saveState(s);
+        if(localStorage.getItem('itht-games')!==raw)pending=true;
+        status('Synced • edits sent. Incoming progress applies when the checklist closes.');
+        return;
+      }
       const updated=apply(prior,remote);
       if(JSON.stringify(updated)!==JSON.stringify(prior)){saveGames(updated);renderAll();}
       // Use remote baseline, not applied local-only manual state, so newly matched earned items are sent next round.
       s.baseline=remote;saveState(s);
       status('Synced • '+new Date().toLocaleTimeString()+' • '+Object.keys(remote.games).length+' linked game(s)');
     }catch(error){status('Sync paused: '+(error.message||'Offline')+' Your local data is safe.');}
-    finally{busy=false;}
+    finally{busy=false;if(pending){pending=false;queueSync();}}
   }
   window.addEventListener('DOMContentLoaded',()=>{
     try{if(state().code)status('Paired • waiting to sync');}catch{}
@@ -168,7 +183,7 @@
       if(busy){status('Wait for the current sync to finish.');return;}
       localStorage.removeItem(KEY);status('Disconnected. Local trophy history preserved.');
     });
-    setInterval(sync,15000);window.addEventListener('focus',sync);window.addEventListener('online',sync);document.addEventListener('visibilitychange',sync);setTimeout(sync,1000);
+    setInterval(sync,15000);window.addEventListener('focus',sync);window.addEventListener('online',sync);document.addEventListener('visibilitychange',sync);window.addEventListener('itht-games-saved',queueSync);window.addEventListener('itht-sync-view-ready',queueSync);setTimeout(sync,1000);
   });
   // Test hook in the isolated local harness only; never expose keys or persisted state.
   if(location.hostname==='localhost'||location.hostname==='127.0.0.1')window.__syncTest={snapshot,merge,apply,keys,encrypt,decrypt,exchange};

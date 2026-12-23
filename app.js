@@ -36,6 +36,7 @@ function saveGames(games) {
   // Never silently replace unreadable existing storage.
   getGames();
   localStorage.setItem(STORAGE_KEY, JSON.stringify(games));
+  window.dispatchEvent(new Event('itht-games-saved'));
 }
 
 function escapeHtml(value) {
@@ -340,6 +341,7 @@ function renderGames(games) {
 
 function closeModal() {
   document.querySelectorAll('.game-modal').forEach(m => m.remove());
+  window.dispatchEvent(new Event('itht-sync-view-ready'));
 }
 
 function createModal(content) {
