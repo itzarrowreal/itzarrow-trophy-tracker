@@ -111,7 +111,78 @@ function renderGames() {
     list.innerHTML = '';
     return;
   }
+// ========================================
+// DASHBOARD DISPLAY
+// ========================================
 
+function renderDashboard() {
+  const games = getGames();
+  const home = document.getElementById('page-Home');
+
+  if (!home) return;
+
+  const game = games[0];
+
+  const card = home.querySelector('.game-card');
+
+  if (!card) return;
+
+  if (!game) {
+    card.innerHTML = '<h2>No games added yet</h2>';
+    return;
+  }
+
+  const counts = getCounts(game);
+  const progress = calculateProgress(game);
+
+  card.querySelector('.game-info h2').textContent = game.name;
+  card.querySelector('.platform').textContent = game.platform;
+  card.querySelector('.progress-ring').style.setProperty('--progress', progress);
+
+  card.querySelector('.progress-ring span').innerHTML =
+    `${progress}%<small>Progress</small>`;
+
+  const trophyCounts = card.querySelectorAll('.trophy-counts > div');
+
+  tiers.forEach((tier, i) => {
+    trophyCounts[i].querySelector('strong').textContent = counts[tier];
+  });
+}
+
+// ========================================
+// TROPHY LIBRARY DISPLAY
+// ========================================
+
+function renderTrophyLibrary() {
+  const library = document.getElementById('page-Library');
+
+  if (!library) return;
+
+  const trophies = getGames().flatMap(game =>
+    game.trophies
+      .filter(trophy => trophy.earned)
+      .map(trophy => ({
+        ...trophy,
+        gameName: game.name
+      }))
+  );
+
+  const placeholder = library.querySelector('.placeholder');
+
+  if (!placeholder) return;
+
+  placeholder.innerHTML = trophies.length
+    ? trophies.map(trophy => `
+        <div class="trophy-row">
+          <div class="trophy-desc">
+            <strong>${escapeHtml(trophy.name)}</strong>
+            <small>${escapeHtml(trophy.gameName)}</small>
+            <em>${escapeHtml(trophy.tier)}</em>
+          </div>
+        </div>
+      `).join('')
+    : '<span>🏆</span><h2>Your trophies live here</h2><p>Earned trophies will appear in your collection.</p>';
+}
   list.innerHTML = games.map((game, index) => {
     const progress = calculateProgress(game);
 
