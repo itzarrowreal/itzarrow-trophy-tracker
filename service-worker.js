@@ -1,6 +1,6 @@
-const CACHE = 'itzarrow-trophy-tracker-v2';
+const CACHE = 'itzarrow-trophy-tracker-v3';
 const scope = self.registration.scope;
-const SHELL = ['./', './index.html', './styles.css?v=2', './app.js?v=2', './manifest.webmanifest'];
+const SHELL = ['./', './index.html', './styles.css?v=3', './app.js?v=3', './manifest.webmanifest'];
 const shellUrls = new Set(SHELL.map(file => new URL(file, scope).href));
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL.map(file => new Request(new URL(file, scope), {cache:'reload'})))).then(() => self.skipWaiting()));

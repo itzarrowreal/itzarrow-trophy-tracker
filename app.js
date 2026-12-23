@@ -123,7 +123,7 @@ function syncCounts(game) {
   }
 }
 
-function trophyRows(trophies) {
+function trophyRows(trophies, showStatus = false) {
   return trophies.map(t => `
     <div class="trophy-row">
       <div class="trophy-art ${escapeHtml(t.tier)}">${safeImage(t.icon) ? `<img src="${safeImage(t.icon)}" alt="" loading="lazy">` : tierIcons[t.tier] || '🏆'}</div>
@@ -133,7 +133,9 @@ function trophyRows(trophies) {
         ${t.description ? `<small>${escapeHtml(t.description)}</small>` : ''}
         <em>${escapeHtml(cap(t.tier))}</em>
       </div>
-      <time>${dateLabel(t.earnedAt)}</time>
+      ${showStatus
+        ? `<span class="trophy-status ${t.earned ? 'is-earned' : 'is-locked'}">${t.earned ? '✓ Earned' : 'Not earned'}${t.earned && validDate(t.earnedAt) ? `<small>${dateLabel(t.earnedAt)}</small>` : ''}</span>`
+        : `<time>${dateLabel(t.earnedAt)}</time>`}
     </div>`).join('');
 }
 
@@ -191,9 +193,29 @@ function renderDashboard(games) {
 function renderTrophyLibrary(games) {
   const container = document.getElementById('trophyLibrary');
   if (!container) return;
-  const trophies = earnedTrophies(games);
-  const filtered = libraryFilter === 'all' ? trophies : trophies.filter(t => t.tier === libraryFilter);
-  container.innerHTML = filtered.length ? trophyRows(filtered) : '<div class="empty-state"><span>🏆</span><h2>No matching earned trophies yet</h2><p>Mark trophies as earned in Games to see them here.</p></div>';
+  const groups = games.map((game, index) => {
+    const trophies = game.trophies
+      .filter(t => tiers.includes(t.tier))
+      .map(t => ({...t, gameName: game.name, platform: game.platform}));
+    const filtered = libraryFilter === 'all' ? trophies : trophies.filter(t => t.tier === libraryFilter);
+    return {game, index, trophies, filtered};
+  }).filter(group => libraryFilter === 'all' || group.filtered.length);
+  container.innerHTML = groups.length ? groups.map(({game,index,trophies,filtered}) => `
+    <section class="library-group">
+      <div class="library-group-header">
+        <div>
+          <h2>${escapeHtml(game.name)}</h2>
+          <p>${escapeHtml(game.platform)} · ${trophies.filter(t => t.earned).length}/${trophies.length} named trophies earned</p>
+        </div>
+        <button type="button" class="add-button" data-library-game="${index}">${trophies.length ? 'Manage' : 'Add trophies'}</button>
+      </div>
+      ${filtered.length ? trophyRows(filtered, true) : `
+        <p class="empty-copy">No individual trophies added yet. Add them manually or import the PS4/PS5 trophy list.</p>
+        ${['PS4','PS5'].includes(game.platform) ? `<button type="button" class="add-button library-import" data-library-import="${index}">⬇ Import Trophy List</button>` : ''}
+      `}
+    </section>`).join('') : libraryFilter === 'all'
+      ? '<div class="empty-state"><span>🏆</span><h2>No games in your Library yet</h2><p>Add a game to start your trophy collection.</p><button class="add-button" data-page="Games">Open Games</button></div>'
+      : '<div class="empty-state"><span>🏆</span><h2>No matching trophies yet</h2><p>Select All to see your games and trophy lists.</p></div>';
   document.querySelectorAll('#page-Library [data-tier]').forEach(button => {
     const selected = button.dataset.tier === libraryFilter;
     button.classList.toggle('selected', selected);
@@ -928,6 +950,12 @@ window.addEventListener('DOMContentLoaded', () => {
   document.querySelector('#page-Library .filter-tabs')?.addEventListener('click', event => {
     const button = event.target.closest('[data-tier]');
     if (button) { libraryFilter = button.dataset.tier; renderAll(); }
+  });
+  document.getElementById('trophyLibrary')?.addEventListener('click', event => {
+    const manage = event.target.closest('[data-library-game]');
+    const importer = event.target.closest('[data-library-import]');
+    if (manage) openTrophyList(Number(manage.dataset.libraryGame));
+    else if (importer) openTrophyImporter(Number(importer.dataset.libraryImport));
   });
   const addGameButton = document.getElementById('addGame');
 
