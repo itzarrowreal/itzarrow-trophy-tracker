@@ -13,27 +13,28 @@ function showPage(name) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-document.querySelectorAll('[data-page]').forEach(el =>
-  el.addEventListener('click', () => showPage(el.dataset.page))
-);
+document.addEventListener('click', event => {
+  const button = event.target.closest('[data-page]');
+  if (button && document.getElementById('page-' + button.dataset.page)) {
+    showPage(button.dataset.page);
+  }
+});
 
 const STORAGE_KEY = 'itht-games';
 
 function getGames() {
-  try {
-    const games = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-
-    return games.map((g, i) => ({
-      ...g,
-      id: g.id || `game-${i}-${Date.now()}`,
-      trophies: Array.isArray(g.trophies) ? g.trophies : []
-    }));
-  } catch {
-    return [];
-  }
+  const games = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+  if (!Array.isArray(games)) throw new Error('Stored games have an unexpected format.');
+  return games.map((g, i) => ({
+    ...g,
+    id: g.id || `game-legacy-${i}`,
+    trophies: Array.isArray(g.trophies) ? g.trophies : []
+  }));
 }
 
 function saveGames(games) {
+  // Never silently replace unreadable existing storage.
+  getGames();
   localStorage.setItem(STORAGE_KEY, JSON.stringify(games));
 }
 
@@ -49,140 +50,194 @@ function escapeHtml(value) {
 
 const tiers = ['platinum', 'gold', 'silver', 'bronze'];
 
-function getCounts(game) {
-  const counts = {
-    platinum: 0,
-    gold: 0,
-    silver: 0,
-    bronze: 0
-  };
+const tierIcons = {platinum: '✥', gold: '🥇', silver: '🥈', bronze: '🥉'};
+const cap = tier => tier[0].toUpperCase() + tier.slice(1);
+const number = value => Math.max(0, Math.floor(Number(value) || 0));
+const sum = obj => tiers.reduce((total,tier) => total + number(obj[tier]),0);
+const validDate = value => value && Number.isFinite(Date.parse(value)) ? Date.parse(value) : 0;
+const dateLabel = value => validDate(value) ? new Date(value).toLocaleDateString('en-IE') : '—';
+const safeImage = value => {
+  try {
+    const url = new URL(value);
+    return ['https:','http:'].includes(url.protocol) ? escapeHtml(url.href) : '';
+  } catch { return ''; }
+};
 
-  game.trophies.forEach(t => {
-    if (t.earned && counts[t.tier] !== undefined) {
-      counts[t.tier]++;
-    }
-  });
-
+function namedCounts(game, earnedOnly = false) {
+  const counts = Object.fromEntries(tiers.map(tier => [tier, 0]));
+  for (const trophy of game.trophies) {
+    if (tiers.includes(trophy.tier) && (!earnedOnly || trophy.earned)) counts[trophy.tier]++;
+  }
   return counts;
 }
 
-function calculateProgress(game) {
-  if (game.trophies.length) {
-    const earned = game.trophies.filter(t => t.earned).length;
-    return Math.round(earned / game.trophies.length * 100);
+function rememberManualProgress(game) {
+  if (game.trophies.length || game.manualSummary || !tiers.some(tier => number(game[tier]) || number(game['total'+cap(tier)]))) return;
+  game.manualSummary = {
+    earned: Object.fromEntries(tiers.map(tier => [tier, number(game[tier])])),
+    total: Object.fromEntries(tiers.map(tier => [tier, number(game['total' + cap(tier)])])),
+    reconciled: false
+  };
+}
+
+function getCounts(game) {
+  if (!game.trophies.length && !game.manualSummary && !game.checklistTracking) {
+    return Object.fromEntries(tiers.map(tier => [tier, number(game[tier])]));
   }
+  const counts = namedCounts(game, true);
+  if (game.manualSummary && !game.manualSummary.reconciled) {
+    const imported = game.trophies.some(t => t.source === 'psray');
+    const available = namedCounts(game);
+    for (const tier of tiers) {
+      const manual = number(game.manualSummary.earned?.[tier]);
+      counts[tier] = Math.max(counts[tier], imported ? Math.min(manual, available[tier]) : manual);
+    }
+  }
+  return counts;
+}
 
-  const earned =
-    Number(game.platinum || 0) +
-    Number(game.gold || 0) +
-    Number(game.silver || 0) +
-    Number(game.bronze || 0);
+function getTotals(game) {
+  const counts = getCounts(game);
+  const named = namedCounts(game);
+  const imported = game.trophies.some(t => t.source === 'psray');
+  return Object.fromEntries(tiers.map(tier => {
+    const manual = !game.trophies.length && !game.manualSummary && !game.checklistTracking
+      ? number(game['total' + cap(tier)])
+      : (!imported && !game.manualSummary?.reconciled ? number(game.manualSummary?.total?.[tier]) : 0);
+    return [tier, Math.max(named[tier], counts[tier], manual)];
+  }));
+}
 
-  const total =
-    Number(game.totalPlatinum || 0) +
-    Number(game.totalGold || 0) +
-    Number(game.totalSilver || 0) +
-    Number(game.totalBronze || 0);
-
-  return total
-    ? Math.min(100, Math.round(earned / total * 100))
-    : 0;
+function calculateProgress(game) {
+  const total = sum(getTotals(game));
+  return total ? Math.min(100, Math.round(sum(getCounts(game)) / total * 100)) : 0;
 }
 
 function syncCounts(game) {
+  game.checklistTracking = true;
   const counts = getCounts(game);
-
-  tiers.forEach(tier => {
+  const totals = getTotals(game);
+  for (const tier of tiers) {
     game[tier] = counts[tier];
+    game['total' + cap(tier)] = totals[tier];
+  }
+}
 
-    game['total' + tier[0].toUpperCase() + tier.slice(1)] =
-      game.trophies.filter(t => t.tier === tier).length;
+function trophyRows(trophies) {
+  return trophies.map(t => `
+    <div class="trophy-row">
+      <div class="trophy-art ${escapeHtml(t.tier)}">${safeImage(t.icon) ? `<img src="${safeImage(t.icon)}" alt="" loading="lazy">` : tierIcons[t.tier] || '🏆'}</div>
+      <div class="trophy-desc">
+        <strong>${escapeHtml(t.name)}</strong>
+        <small>${escapeHtml(t.gameName)} · ${escapeHtml(t.platform)}</small>
+        ${t.description ? `<small>${escapeHtml(t.description)}</small>` : ''}
+        <em>${escapeHtml(cap(t.tier))}</em>
+      </div>
+      <time>${dateLabel(t.earnedAt)}</time>
+    </div>`).join('');
+}
+
+function earnedTrophies(games) {
+  return games.flatMap(game => game.trophies
+    .filter(t => t.earned && tiers.includes(t.tier))
+    .map(t => ({...t, gameName: game.name, platform: game.platform})))
+    .sort((a,b) => validDate(b.earnedAt) - validDate(a.earnedAt));
+}
+
+function aggregate(games) {
+  const counts = Object.fromEntries(tiers.map(tier => [tier, 0]));
+  let total = 0, completed = 0;
+  games.forEach(game => {
+    const c = getCounts(game), n = sum(getTotals(game));
+    for (const tier of tiers) counts[tier] += c[tier];
+    total += n;
+    if (n && sum(c) >= n) completed++;
+  });
+  const earned = sum(counts);
+  return {counts, total, earned, completed, progress: total ? Math.round(earned / total * 100) : 0};
+}
+
+let libraryFilter = 'all';
+function renderDashboard(games) {
+  const card = document.querySelector('#page-Home .game-card');
+  if (!card) return;
+  const game = [...games].sort((a,b) => validDate(b.updatedAt) - validDate(a.updatedAt))[0];
+  const earned = earnedTrophies(games);
+  const overall = aggregate(games);
+  const recent = document.getElementById('recentTrophies');
+  const collection = document.querySelector('.collection-body');
+  if (game) {
+    const counts = getCounts(game), progress = calculateProgress(game);
+    const last = earnedTrophies([game]).find(t => validDate(t.earnedAt));
+    card.innerHTML = `
+      <div class="game-top">
+        <div class="game-art">${safeImage(game.artwork) ? `<img src="${safeImage(game.artwork)}" alt="" loading="lazy">` : '🎮'}</div>
+        <div class="game-info"><h2>${escapeHtml(game.name)}</h2><span class="platform">🎮 ${escapeHtml(game.platform)}</span></div>
+        <div class="progress-ring" style="--progress:${progress}"><span>${progress}%<small>Progress</small></span></div>
+      </div>
+      <div class="trophy-counts">${tiers.map(tier => `<div><b class="${tier}">${tierIcons[tier]}</b><strong>${counts[tier]}</strong><small>${cap(tier)}</small></div>`).join('')}</div>
+      <div class="game-meta"><div>🏆 <strong>${sum(counts)}/${sum(getTotals(game))}</strong><small>Trophies earned</small></div><div>▦ <strong>${dateLabel(last?.earnedAt)}</strong><small>Last recorded trophy</small></div></div>
+      <button class="add-button dashboard-action" data-page="Games">View games →</button>`;
+  } else {
+    card.innerHTML = '<div class="empty-state"><span>🎮</span><h2>No games added yet</h2><p>Add a game to begin your trophy journey.</p><button class="add-button" data-page="Games">Open Games</button></div>';
+  }
+  if (recent) recent.innerHTML = earned.length ? trophyRows(earned.slice(0,5)) : '<p class="empty-copy">Earned trophies will appear here. No sample data.</p>';
+  if (collection) {
+    const share = overall.earned ? Math.round(overall.counts.platinum / overall.earned * 1000) / 10 : 0;
+    collection.innerHTML = `<div class="mini-cup">🏆</div><div class="platinum-total"><strong>${overall.counts.platinum}</strong><small>Platinums</small></div><div class="collection-divider"></div><div class="mini-ring" style="--progress:${share}"><strong>${share}%</strong></div><div class="total-trophies">of ${overall.earned}<br>Trophies earned</div>`;
+  }
+}
+
+function renderTrophyLibrary(games) {
+  const container = document.getElementById('trophyLibrary');
+  if (!container) return;
+  const trophies = earnedTrophies(games);
+  const filtered = libraryFilter === 'all' ? trophies : trophies.filter(t => t.tier === libraryFilter);
+  container.innerHTML = filtered.length ? trophyRows(filtered) : '<div class="empty-state"><span>🏆</span><h2>No matching earned trophies yet</h2><p>Mark trophies as earned in Games to see them here.</p></div>';
+  document.querySelectorAll('#page-Library [data-tier]').forEach(button => {
+    const selected = button.dataset.tier === libraryFilter;
+    button.classList.toggle('selected', selected);
+    button.setAttribute('aria-pressed', String(selected));
   });
 }
 
-function renderGames() {
+function renderStats(games) {
+  const a = aggregate(games);
+  const values = {platinums: a.counts.platinum, trophies: a.earned, completed: a.completed, progress: a.progress + '%'};
+  Object.entries(values).forEach(([key,value]) => {
+    const el = document.getElementById('stat-' + key);
+    if (el) el.textContent = value;
+  });
+  const stats = document.getElementById('statsBreakdown');
+  if (stats) stats.innerHTML = `<h2>Trophy breakdown</h2><div class="trophy-counts">${tiers.map(tier => `<div><b class="${tier}">${tierIcons[tier]}</b><strong>${a.counts[tier]}</strong><small>${cap(tier)}</small></div>`).join('')}</div><p>${games.length} games · ${a.earned} of ${a.total} trophies earned</p>`;
+}
+
+function renderAll() {
+  try {
+    const games = getGames();
+    renderGames(games);
+    renderDashboard(games);
+    renderTrophyLibrary(games);
+    renderStats(games);
+  } catch (error) {
+    console.error(error);
+    const warning = document.getElementById('storageWarning');
+    if (warning) warning.hidden = false;
+  }
+}
+
+function renderGames(games) {
   const list = document.getElementById('gameList');
 
   if (!list) return;
 
-  const games = getGames();
+  const empty = document.getElementById('gamesEmpty');
+  if (empty) empty.hidden = games.length > 0;
 
   if (!games.length) {
     list.innerHTML = '';
     return;
   }
-// ========================================
-// DASHBOARD DISPLAY
-// ========================================
-
-function renderDashboard() {
-  const games = getGames();
-  const home = document.getElementById('page-Home');
-
-  if (!home) return;
-
-  const game = games[0];
-
-  const card = home.querySelector('.game-card');
-
-  if (!card) return;
-
-  if (!game) {
-    card.innerHTML = '<h2>No games added yet</h2>';
-    return;
-  }
-
-  const counts = getCounts(game);
-  const progress = calculateProgress(game);
-
-  card.querySelector('.game-info h2').textContent = game.name;
-  card.querySelector('.platform').textContent = game.platform;
-  card.querySelector('.progress-ring').style.setProperty('--progress', progress);
-
-  card.querySelector('.progress-ring span').innerHTML =
-    `${progress}%<small>Progress</small>`;
-
-  const trophyCounts = card.querySelectorAll('.trophy-counts > div');
-
-  tiers.forEach((tier, i) => {
-    trophyCounts[i].querySelector('strong').textContent = counts[tier];
-  });
-}
-
-// ========================================
-// TROPHY LIBRARY DISPLAY
-// ========================================
-
-function renderTrophyLibrary() {
-  const library = document.getElementById('page-Library');
-
-  if (!library) return;
-
-  const trophies = getGames().flatMap(game =>
-    game.trophies
-      .filter(trophy => trophy.earned)
-      .map(trophy => ({
-        ...trophy,
-        gameName: game.name
-      }))
-  );
-
-  const placeholder = library.querySelector('.placeholder');
-
-  if (!placeholder) return;
-
-  placeholder.innerHTML = trophies.length
-    ? trophies.map(trophy => `
-        <div class="trophy-row">
-          <div class="trophy-desc">
-            <strong>${escapeHtml(trophy.name)}</strong>
-            <small>${escapeHtml(trophy.gameName)}</small>
-            <em>${escapeHtml(trophy.tier)}</em>
-          </div>
-        </div>
-      `).join('')
-    : '<span>🏆</span><h2>Your trophies live here</h2><p>Earned trophies will appear in your collection.</p>';
-}
   list.innerHTML = games.map((game, index) => {
     const progress = calculateProgress(game);
 
@@ -192,8 +247,8 @@ function renderTrophyLibrary() {
         <div class="library-game-top">
 
           <div class="library-cover">
-            ${game.artwork
-              ? `<img src="${escapeHtml(game.artwork)}" alt="">`
+            ${safeImage(game.artwork)
+              ? `<img src="${safeImage(game.artwork)}" alt="">`
               : '🎮'}
           </div>
 
@@ -212,10 +267,10 @@ function renderTrophyLibrary() {
         </div>
 
         <div class="library-trophies">
-          <span>✥ ${Number(game.platinum || 0)}</span>
-          <span>🥇 ${Number(game.gold || 0)}</span>
-          <span>🥈 ${Number(game.silver || 0)}</span>
-          <span>🥉 ${Number(game.bronze || 0)}</span>
+          <span>✥ ${getCounts(game).platinum}</span>
+          <span>🥇 ${getCounts(game).gold}</span>
+          <span>🥈 ${getCounts(game).silver}</span>
+          <span>🥉 ${getCounts(game).bronze}</span>
         </div>
 
         <button class="add-button" data-open-game="${index}">
@@ -257,6 +312,8 @@ function createModal(content) {
   modal.innerHTML = content;
 
   document.body.appendChild(modal);
+  modal.setAttribute('role','dialog');
+  modal.setAttribute('aria-modal','true');
 
   modal.addEventListener('click', event => {
     if (event.target === modal) closeModal();
@@ -276,6 +333,8 @@ function createModal(content) {
 
 async function openTrophyImporter(gameIndex) {
 
+  const initialGame = getGames()[gameIndex];
+  if (!initialGame) return;
   const modal = createModal(`
     <div class="game-form panel"
       style="width:100%;max-width:500px;max-height:90vh;overflow-y:auto;padding:20px">
@@ -286,7 +345,7 @@ async function openTrophyImporter(gameIndex) {
       </div>
 
       <label>Game Name</label>
-      <input id="psraySearch" placeholder="Search for a game">
+      <input id="psraySearch" placeholder="Search for a game" value="${escapeHtml(initialGame.name)}">
 
       <label>Platform</label>
       <select id="psrayPlatform">
@@ -304,7 +363,10 @@ async function openTrophyImporter(gameIndex) {
     </div>
   `);
 
+  modal.querySelector('#psrayPlatform').value = initialGame.platform === 'PS4' ? 'PS4' : 'PS5';
+  let searching = false, importing = false;
   const search = async () => {
+    if (searching || importing) return;
 
     const query = modal.querySelector('#psraySearch').value.trim();
     const platform = modal.querySelector('#psrayPlatform').value;
@@ -316,6 +378,8 @@ async function openTrophyImporter(gameIndex) {
       return;
     }
 
+    searching = true;
+    modal.querySelector('#psraySearchButton').disabled = true;
     status.textContent = 'Searching...';
     results.innerHTML = '';
 
@@ -358,6 +422,9 @@ async function openTrophyImporter(gameIndex) {
 
     } catch (error) {
       status.textContent = 'Could not connect. Please try again.';
+    } finally {
+      searching = false;
+      modal.querySelector('#psraySearchButton').disabled = false;
     }
   };
 
@@ -374,7 +441,9 @@ async function openTrophyImporter(gameIndex) {
 
     const button = event.target.closest('[data-psray-id]');
 
-    if (!button) return;
+    if (!button || importing || searching) return;
+    importing = true;
+    modal.querySelectorAll('button:not(.close-form)').forEach(b => b.disabled = true);
 
     const id = button.dataset.psrayId;
     const status = modal.querySelector('#psrayStatus');
@@ -393,9 +462,10 @@ async function openTrophyImporter(gameIndex) {
       const groups = json.data?.groups || [];
 
       const games = getGames();
-      const game = games[gameIndex];
+      const targetIndex = games.findIndex(g => g.id === initialGame.id);
+      const game = games[targetIndex];
 
-      if (!game) throw new Error('Game not found');
+      if (!game || !modal.isConnected) return;
 
       const imported = groups.flatMap(group =>
         (group.trophies || []).map(trophy => ({
@@ -406,33 +476,46 @@ async function openTrophyImporter(gameIndex) {
           tier: String(trophy.type || '').toLowerCase(),
           earned: false,
           source: 'psray',
-          group: group.localized_name || group.name
+          group: group.localized_name || group.name,
+          icon: trophy.icon_url || ''
         }))
-      );
+      ).filter(t => tiers.includes(t.tier));
 
       if (!imported.length) {
         throw new Error('No trophies found');
       }
 
-      const existing = new Set(
-        game.trophies.map(t => t.importId).filter(Boolean)
-      );
+      if (game.psraySetId && String(game.psraySetId) !== String(id)) {
+        throw new Error('This game already uses another trophy set. Add a separate game for a different platform or edition.');
+      }
+      rememberManualProgress(game);
+      const existing = new Set(game.trophies.map(t => t.importId).filter(Boolean));
+      if (!game.psraySetId && existing.size && !imported.some(t => existing.has(t.importId))) {
+        throw new Error('This trophy set does not match your existing imported trophies. Choose the original edition or add a new game.');
+      }
 
-      const newTrophies = imported.filter(
-        t => !existing.has(t.importId)
-      );
+      const newTrophies = imported.filter(t => {
+        if (existing.has(t.importId)) return false;
+        existing.add(t.importId);
+        return true;
+      });
 
       game.trophies.push(...newTrophies);
+      game.psraySetId = String(id);
+      game.updatedAt = new Date().toISOString();
 
       syncCounts(game);
       saveGames(games);
 
       closeModal();
-      openTrophyList(gameIndex);
-      renderGames();
+      openTrophyList(targetIndex);
+      renderAll();
 
     } catch (error) {
       status.textContent = error.message || 'Import failed. Try again.';
+    } finally {
+      importing = false;
+      modal.querySelectorAll('button').forEach(b => b.disabled = false);
     }
   };
 }
@@ -492,6 +575,7 @@ function openGameForm(index = null) {
         value="${escapeHtml(game.artwork || '')}">
 
       <h3>Trophy Progress</h3>
+      ${game.trophies.length ? '<p class="empty-copy">Counts update from the trophy checklist. Edit trophies in View Trophies.</p>' : ''}
 
       <div class="trophy-form-grid">
 
@@ -502,13 +586,13 @@ function openGameForm(index = null) {
           return `
             <div>
               <label>${capital} earned</label>
-              <input type="number" name="${type}" min="0"
+              <input type="number" name="${type}" min="0" ${game.trophies.length ? 'disabled' : ''}
                 value="${Number(game[type] || 0)}">
             </div>
 
             <div>
               <label>${capital} total</label>
-              <input type="number" name="total${capital}" min="0"
+              <input type="number" name="total${capital}" min="0" ${game.trophies.length ? 'disabled' : ''}
                 value="${Number(game['total' + capital] || 0)}">
             </div>
           `;
@@ -536,19 +620,23 @@ function openGameForm(index = null) {
       name: data.get('name').trim(),
       platform: data.get('platform'),
       artwork: data.get('artwork').trim(),
-      trophies: game.trophies || []
+      trophies: game.trophies || [],
+      updatedAt: new Date().toISOString()
     };
 
     if (!updated.name) return;
 
     if (!updated.trophies.length) {
+      delete updated.manualSummary;
+      delete updated.checklistTracking;
+      delete updated.psraySetId;
 
       tiers.forEach(type => {
 
         const capital = type[0].toUpperCase() + type.slice(1);
 
-        updated[type] = Number(data.get(type));
-        updated['total' + capital] = Number(data.get('total' + capital));
+        updated[type] = number(data.get(type));
+        updated['total' + capital] = Math.max(updated[type], number(data.get('total' + capital)));
 
       });
 
@@ -564,7 +652,7 @@ function openGameForm(index = null) {
 
     saveGames(games);
     closeModal();
-    renderGames();
+    renderAll();
   };
 }
 
@@ -580,6 +668,7 @@ function openTrophyList(index) {
   if (!game) return;
 
   const progress = calculateProgress(game);
+  const manual = game.manualSummary && !game.manualSummary.reconciled && sum(game.manualSummary.earned) > 0;
 
   const trophyRows = game.trophies.length
 
@@ -600,18 +689,18 @@ function openTrophyList(index) {
             <strong>${escapeHtml(t.name)}</strong>
 
             <div>
-              <small>${escapeHtml(t.tier.toUpperCase())}</small>
+              <small>${escapeHtml(String(t.tier || '').toUpperCase())}</small>
             </div>
 
             <small>${escapeHtml(t.description || '')}</small>
 
           </div>
 
-          <button type="button" data-toggle="${trophyIndex}">
+          <button type="button" data-toggle="${trophyIndex}" aria-label="${t.earned ? 'Mark unearned' : 'Mark earned'}: ${escapeHtml(t.name)}">
             ${t.earned ? '✓' : '○'}
           </button>
 
-          <button type="button" data-remove-trophy="${trophyIndex}">
+          <button type="button" data-remove-trophy="${trophyIndex}" aria-label="Remove ${escapeHtml(t.name)}">
             ✕
           </button>
 
@@ -654,6 +743,7 @@ function openTrophyList(index) {
         <span>🥉 ${getCounts(game).bronze}</span>
       </div>
 
+      ${manual ? `<div class="manual-note"><p>Earlier manual totals are preserved: ${tiers.map(t => cap(t) + ' ' + number(game.manualSummary.earned[t])).join(' · ')}. These are a minimum until you mark the matching individual trophies. They are not added twice. Manual counts greater than the imported tier total remain recorded here but are not included in progress.</p><button class="add-button" type="button" id="reconcileManual">Use checklist counts only</button></div>` : ''}
       <h3>Your Trophy List</h3>
 
       <div>${trophyRows}</div>
@@ -675,12 +765,15 @@ function openTrophyList(index) {
       const trophy = game.trophies[Number(button.dataset.toggle)];
 
       trophy.earned = !trophy.earned;
+      if (trophy.earned) trophy.earnedAt = new Date().toISOString();
+      else delete trophy.earnedAt;
+      game.updatedAt = new Date().toISOString();
 
       syncCounts(game);
       saveGames(games);
 
       openTrophyList(index);
-      renderGames();
+      renderAll();
     };
 
   });
@@ -694,14 +787,25 @@ function openTrophyList(index) {
       if (!confirm('Remove this trophy?')) return;
 
       game.trophies.splice(Number(button.dataset.removeTrophy), 1);
+      game.updatedAt = new Date().toISOString();
+      game.checklistTracking = true;
 
       syncCounts(game);
       saveGames(games);
 
       openTrophyList(index);
-      renderGames();
+      renderAll();
     };
 
+  });
+
+  modal.querySelector('#reconcileManual')?.addEventListener('click', () => {
+    if (!confirm('Use only the individually marked trophies for progress? Your old manual totals will be kept as a reference in the saved game.')) return;
+    game.manualSummary.reconciled = true;
+    syncCounts(game);
+    saveGames(games);
+    openTrophyList(index);
+    renderAll();
   });
 
   // Add trophy button
@@ -790,6 +894,9 @@ function openTrophyForm(gameIndex) {
 
     const data = new FormData(event.target);
 
+    if (!data.get('name').trim()) return;
+    rememberManualProgress(game);
+    game.updatedAt = new Date().toISOString();
     game.trophies.push({
 
       id: `trophy-${Date.now()}`,
@@ -800,7 +907,8 @@ function openTrophyForm(gameIndex) {
 
       tier: data.get('tier'),
 
-      earned: data.has('earned')
+      earned: data.has('earned'),
+      earnedAt: data.has('earned') ? new Date().toISOString() : undefined
 
     });
 
@@ -808,7 +916,7 @@ function openTrophyForm(gameIndex) {
     saveGames(games);
 
     openTrophyList(gameIndex);
-    renderGames();
+    renderAll();
   };
 }
 
@@ -817,6 +925,10 @@ function openTrophyForm(gameIndex) {
 // ========================================
 
 window.addEventListener('DOMContentLoaded', () => {
+  document.querySelector('#page-Library .filter-tabs')?.addEventListener('click', event => {
+    const button = event.target.closest('[data-tier]');
+    if (button) { libraryFilter = button.dataset.tier; renderAll(); }
+  });
   const addGameButton = document.getElementById('addGame');
 
   if (addGameButton) {
@@ -825,9 +937,7 @@ window.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-    renderGames();
-  renderDashboard();
-  renderTrophyLibrary();
+  renderAll();
 });
 
 // ========================================
@@ -857,7 +967,7 @@ document.getElementById('gameList')?.addEventListener('click', event => {
     games.splice(Number(remove.dataset.delete), 1);
 
     saveGames(games);
-    renderGames();
+    renderAll();
   }
 
 });
@@ -869,14 +979,8 @@ document.getElementById('gameList')?.addEventListener('click', event => {
 window.addEventListener('load', () => {
 
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./service-worker.js')
+    navigator.serviceWorker.register('./service-worker.js', { updateViaCache: 'none' })
       .catch(error => console.log('Service worker error:', error));
   }
 
 });
-
-// ========================================
-// INITIAL GAME LIBRARY DISPLAY
-// ========================================
-
-renderGames();
